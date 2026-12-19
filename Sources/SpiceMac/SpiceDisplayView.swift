@@ -30,6 +30,7 @@ final class SpiceDisplayView: MTKView {
     /// ⌘H, …) — those don't fire mouseExited/resignFirstResponder, so without this
     /// a hidden cursor could stay hidden system-wide.
     private var appResignObserver: NSObjectProtocol?
+    private var commandKeyUpMonitor: Any?
 
     /// Called when the backing scale factor ACTUALLY changes. The view knows
     /// nothing about zoom; the window controller owns what guest resolution that
@@ -87,6 +88,7 @@ final class SpiceDisplayView: MTKView {
         for observer in [hideCursorPrefObserver, appResignObserver].compactMap({ $0 }) {
             NotificationCenter.default.removeObserver(observer)
         }
+        if let commandKeyUpMonitor { NSEvent.removeMonitor(commandKeyUpMonitor) }
     }
 
     func attachDisplay(_ display: CSDisplay) {
@@ -250,6 +252,7 @@ final class SpiceDisplayView: MTKView {
     // Grab keyboard focus as soon as we're placed in a window.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        installCommandKeyUpMonitor(window != nil)
         if window != nil {
             window?.makeFirstResponder(self)
             // Backing scale is now known; refit so we don't draw at the wrong scale.
@@ -295,6 +298,24 @@ final class SpiceDisplayView: MTKView {
 
     override func mouseEntered(with event: NSEvent) { updateHostCursorVisibility() }
     override func mouseExited(with event: NSEvent) { showHostCursor() }
+
+    /// `NSApplication.sendEvent` drops the `keyUp` of any key pressed with ⌘ held,
+    /// so the guest would see it held and auto-repeat it until ⌘ came up. A local
+    /// monitor sees the event before that dispatch; the router ignores a duplicate.
+    private func installCommandKeyUpMonitor(_ install: Bool) {
+        if let commandKeyUpMonitor {
+            NSEvent.removeMonitor(commandKeyUpMonitor)
+            self.commandKeyUpMonitor = nil
+        }
+        guard install else { return }
+        commandKeyUpMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
+            if let self, event.modifierFlags.contains(.command),
+               event.window === self.window, self.window?.firstResponder === self {
+                self.router.keyUp(event)
+            }
+            return event
+        }
+    }
 
     override func keyDown(with event: NSEvent) { router.keyDown(event) }
     override func keyUp(with event: NSEvent) { router.keyUp(event) }

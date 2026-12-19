@@ -48,6 +48,7 @@ public final class SpiceInputRouter {
 
     private var buttonMask: CSInputButton = []
     private var heldModifiers: Set<UInt16> = []
+    private var heldKeys = HeldKeys()
 
     public init(input: CSInput? = nil) {
         self.input = input
@@ -59,12 +60,17 @@ public final class SpiceInputRouter {
         // Recover any modifier that was released while we weren't getting events
         // (e.g. a ⌘-combo the system intercepted) before sending the key.
         reconcileModifiers(event.modifierFlags)
+        heldKeys.press(event.keyCode, commandDown: event.modifierFlags.contains(.command))
         // Auto-repeats are forwarded as additional presses, which the guest expects.
         sendKey(event.keyCode, pressed: true)
     }
 
+    /// Safe to call more than once for the same press: only the first release is
+    /// sent. The view forwards ⌘-combo releases from an event monitor because
+    /// AppKit never routes them to `keyUp(with:)`.
     public func keyUp(_ event: NSEvent) {
         reconcileModifiers(event.modifierFlags)
+        guard heldKeys.release(event.keyCode) else { return }
         sendKey(event.keyCode, pressed: false)
     }
 
@@ -104,6 +110,9 @@ public final class SpiceInputRouter {
     /// Release any held modifier whose macOS flag is no longer set — recovers from
     /// a missed key-up so a modifier never stays "stuck down" on the guest.
     private func reconcileModifiers(_ flags: NSEvent.ModifierFlags) {
+        if !flags.contains(.command) {
+            for kc in heldKeys.commandReleased() { sendKey(kc, pressed: false) }
+        }
         let stuck = heldModifiers.filter { kc in
             guard let flag = Self.modifierFlag(for: kc) else { return false }
             return !flags.contains(flag)
@@ -148,6 +157,7 @@ public final class SpiceInputRouter {
             input.releaseKeys()
         }
         heldModifiers.removeAll()
+        heldKeys.removeAll()
         buttonMask = []
     }
 

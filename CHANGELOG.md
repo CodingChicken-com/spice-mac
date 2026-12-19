@@ -105,6 +105,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A key pressed with ⌘ held no longer sticks down in the guest.** AppKit never
+  delivers the release of a key pressed while ⌘ is held, so ⌘V reached the guest as
+  V pressed and never let go, and the guest auto-repeated it until V was pressed
+  again. It showed on guests that map ⌘ to Ctrl at the keyboard layout. The release
+  is now caught before AppKit drops it, and anything still held is released when ⌘
+  comes up.
+
 - **The connect panel no longer collapses to a sliver on sign-in.** Hiding the
   credentials rows left the grid with no width, and its required width tie dragged
   the whole panel down with it — filter field and guest tree included. It only
