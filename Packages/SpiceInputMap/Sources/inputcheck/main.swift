@@ -124,4 +124,46 @@ t.test("all scancodes are unique (no accidental duplicate make codes)") {
     t.expect(values.count >= 90, "expected a broad mapping, got \(values.count) entries")
 }
 
+t.test("held keys: a key pressed under Cmd is released when Cmd comes up") {
+    var h = HeldKeys()
+    h.press(MacVirtualKey.v, commandDown: true)
+    t.expectEqual(h.commandReleased(), [MacVirtualKey.v])
+    t.expect(h.isEmpty, "nothing should remain held")
+    t.expectEqual(h.commandReleased(), [])
+}
+
+t.test("held keys: a key pressed without Cmd is left for its own keyUp") {
+    var h = HeldKeys()
+    h.press(MacVirtualKey.a, commandDown: false)
+    h.press(MacVirtualKey.c, commandDown: true)
+    t.expectEqual(h.commandReleased(), [MacVirtualKey.c])
+    t.expect(h.contains(MacVirtualKey.a), "a was pressed before Cmd and still gets a keyUp")
+    t.expect(h.release(MacVirtualKey.a), "first release is sent")
+}
+
+t.test("held keys: release is idempotent") {
+    var h = HeldKeys()
+    h.press(MacVirtualKey.v, commandDown: true)
+    t.expect(h.release(MacVirtualKey.v), "first release is sent")
+    t.expect(!h.release(MacVirtualKey.v), "a duplicate keyUp sends nothing")
+    t.expectEqual(h.commandReleased(), [])
+}
+
+t.test("held keys: an auto-repeat without Cmd clears the Cmd association") {
+    var h = HeldKeys()
+    h.press(MacVirtualKey.z, commandDown: true)
+    h.press(MacVirtualKey.z, commandDown: false)
+    t.expectEqual(h.commandReleased(), [])
+    t.expect(h.contains(MacVirtualKey.z), "still held until its keyUp")
+}
+
+t.test("held keys: removeAll forgets everything") {
+    var h = HeldKeys()
+    h.press(MacVirtualKey.v, commandDown: true)
+    h.press(MacVirtualKey.a, commandDown: false)
+    h.removeAll()
+    t.expect(h.isEmpty, "empty after removeAll")
+    t.expectEqual(h.commandReleased(), [])
+}
+
 t.finishAndExit()
